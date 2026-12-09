@@ -1,0 +1,50 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check the source hash is listed
+        shell: pwsh
+        run: |
+          $text = [IO.File]::ReadAllText("$PWD\winfsperf.cs").Replace("`r`n", "`n")
+          $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+          $known = Get-Content results\known-sources.txt | ForEach-Object { ($_ -split '\s+')[0] }
+          if ($known -notcontains $hash) { throw "winfsperf.cs hash $hash is not in results/known-sources.txt" }
+          "SOURCE_SHA256=$hash" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Publish
+        shell: pwsh
+        run: |
+          dotnet publish winfsperf.cs -c Release -r win-x64 -p:PublishAot=true -o out
+          if ($LASTEXITCODE -ne 0) { throw "publish failed with exit code $LASTEXITCODE" }
+          & .\out\winfsperf.exe version
+          if ($LASTEXITCODE -ne 0) { throw "winfsperf.exe version failed with exit code $LASTEXITCODE" }
+          $exe = (Get-FileHash out\winfsperf.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$exe  winfsperf.exe" | Out-File -Encoding ascii out\winfsperf.exe.sha256
+          "EXE_SHA256=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Create the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @"
+          winfsperf.exe built by GitHub Actions from this tag ($env:GITHUB_SHA).
+
+          - winfsperf.exe sha256: $env:EXE_SHA256
+          - winfsperf.cs sha256 (LF line endings): $env:SOURCE_SHA256
+
+          See the README for how to use it.
+          "@
+          gh release create $env:GITHUB_REF_NAME out\winfsperf.exe out\winfsperf.exe.sha256 --title $env:GITHUB_REF_NAME --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }

@@ -1,0 +1,24 @@
+name: results
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: results-${{ github.event.issue.number }}
+
+jobs:
+  validate:
+    if: startsWith(github.event.issue.title, 'results:') || contains(github.event.issue.labels.*.name, 'result')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const validate = require('./.github/scripts/validate.js');
+            await validate({ github, context, core });

@@ -1,0 +1,21 @@
+name: Share results
+description: Share anonymous winfsperf results (posted publicly)
+title: "results: "
+labels: ["result"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Paste the JSON written by `winfsperf run ... --json results.json`. winfsperf leaves out paths, user names and machine names; check it contains nothing you consider private. This issue is public.
+  - type: input
+    id: machine
+    attributes:
+      label: Machine
+      description: "One line, for example: laptop, NVMe SSD, corporate EDR installed"
+  - type: textarea
+    id: json
+    attributes:
+      label: results.json
+      render: json
+    validations:
+      required: true
